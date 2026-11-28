@@ -333,7 +333,7 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
 
   // 홈 화면 앱을 켜 둔 채 날짜가 바뀌면 새 말씀으로 다시 불러옴 (찬양 재생 중엔 유지)
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && keyOf(new Date()) !== todayKey && !player) location.reload();
+    if (document.visibilityState === "visible" && keyOf(new Date()) !== todayKey && !isPlaying) location.reload();
   });
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 
@@ -367,7 +367,7 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
 
   let today = load(TODAY_SONGS_KEY, null);
   if (!today || today.date !== todayKey) today = { date: todayKey, picked: null, list: dailyThree() };
-  let queue = today.list, qi = 0, player = null, apiReady = false, wantStart = false, isPlaying = false, finished = false;
+  let queue = today.list, qi = 0, player = null, apiReady = false, wantStart = false, isPlaying = false, finished = false, waitingTap = false;
 
   function renderNames() {
     $("song-names").innerHTML = "";
@@ -396,6 +396,7 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
 
   function headline() {
     if (finished) return "오늘의 세 곡을 다 들었어요. 곡을 누르면 다시 들을 수 있어요.";
+    if (waitingTap && !isPlaying) return "화면을 한 번 누르면 찬양이 시작돼요.";
     if (player) return (isPlaying ? "지금 재생 중: " : "일시정지됨: ") + queue[qi].t;
     return today.picked ? `'${today.picked}'와 관련된 세 곡이에요.` : "오늘 추천하는 세 곡이에요. 곡을 누르면 그 곡부터 들려드려요.";
   }
@@ -454,7 +455,11 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
       width: 200, height: 200, videoId: queue[qi].id,
       playerVars: { autoplay: 1, playsinline: 1, rel: 0, controls: 0 },
       events: {
-        onReady: e => { showBar(); e.target.playVideo(); updateUI(); },
+        onReady: e => {
+          showBar(); e.target.playVideo(); updateUI();
+          // 브라우저가 소리 있는 자동재생을 막으면, 화면을 처음 누를 때 시작
+          setTimeout(() => { if (!isPlaying && !finished) { waitingTap = true; updateUI(); } }, 1500);
+        },
         onStateChange: e => {
           if (e.data === YT.PlayerState.ENDED) return next();
           if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.PAUSED) {
@@ -520,6 +525,18 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
 
   if (today.picked) $("add-msg").textContent = "다른 곡을 고르면 오늘의 세 곡이 다시 바뀌어요.";
   renderList();
+
+  // 앱을 열면 바로 찬양 시작. 막히면 첫 터치 때 시작.
+  const onFirstTouch = () => {
+    if (!player || typeof player.playVideo !== "function") return;   // 플레이어 준비 전이면 다음 터치까지 기다림
+    document.removeEventListener("pointerdown", onFirstTouch, true);
+    document.removeEventListener("keydown", onFirstTouch, true);
+    if (!isPlaying && !finished) player.playVideo();
+    waitingTap = false;
+  };
+  document.addEventListener("pointerdown", onFirstTouch, true);
+  document.addEventListener("keydown", onFirstTouch, true);
+  startPlayer();
 })();
 </script>
 </body>
