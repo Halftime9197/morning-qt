@@ -166,20 +166,18 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
 
   <section class="card" aria-labelledby="ccm-label">
     <div class="player-head">
-      <div class="label" id="ccm-label">묵상 찬양</div>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-ghost" id="shuffle" type="button">순서 섞기</button>
-        <button class="btn btn-play" id="start" type="button">▶ 전체 재생</button>
-      </div>
+      <div class="label" id="ccm-label">오늘의 찬양 · 딱 세 곡</div>
+      <button class="btn btn-play" id="start" type="button">▶ 재생</button>
     </div>
-    <div class="now" id="now">곡을 누르면 그 곡부터 이어서 흘러나와요.</div>
+    <div class="now" id="now"></div>
     <ol class="songs" id="songs"></ol>
+    <form class="add" id="req-form" autocomplete="off">
+      <input id="req" type="search" list="song-names" enterkeyhint="go" placeholder="듣고 싶은 찬양 이름" aria-label="듣고 싶은 찬양 이름">
+      <button class="btn btn-play" type="submit">틀기</button>
+    </form>
+    <datalist id="song-names"></datalist>
+    <div class="msg" id="add-msg">고른 찬양과 비슷한 주제의 찬양 두 곡이 함께 나와요. YouTube 링크를 붙여 넣어도 돼요.</div>
     <div class="yt-hold" aria-hidden="true"><div id="yt"></div></div>
-    <div class="add">
-      <input id="add-url" type="url" placeholder="좋아하는 찬양 YouTube 링크 붙여넣기">
-      <button class="btn btn-ghost" id="add-btn" type="button">추가</button>
-    </div>
-    <div class="msg" id="add-msg"></div>
   </section>
 
   <section class="card" aria-labelledby="cal-title">
@@ -207,24 +205,12 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
 </div>
 
 <script src="verses.js"></script>
+<script src="songs.js"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const KEY = "qt-attendance-v1", SONG_KEY = "qt-my-songs-v1";
+  const KEY = "qt-attendance-v1";
 
-  // 기본 찬양 (마커스워십 공식 채널 라이브 클립)
-  const DEFAULT_SONGS = [
-    { id: "kvjsC-DcewY", title: "기뻐할 수 있음은 · 마커스워십" },
-    { id: "pYoI1Cmm37w", title: "그 이름 · 마커스워십" },
-    { id: "UzKxTxph7F8", title: "목마른 내 영혼 · 마커스워십" },
-    { id: "3McMkm7M8DE", title: "거친 길 위를 걸어갈 때도 · 마커스워십" },
-    { id: "9tJdGaSTu60", title: "이 세상의 부요함보다 · 마커스워십" },
-    { id: "qu5JMd7wy3M", title: "그는 졸지 않고 (시편 121편) · 마커스워십" },
-    { id: "BHLAPhMeDoE", title: "임재 · 마커스워십" },
-    { id: "E5AA7vCSuJo", title: "깨끗케 해 · 마커스워십" },
-    { id: "xNOfROeXpjw", title: "오셔서 다스리소서 · 마커스워십" },
-    { id: "9N7-OPSS8hc", title: "부흥 있으리라 · 마커스워십" }
-  ];
 
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -339,52 +325,86 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
   });
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 
-  // ---- 찬양 (YouTube, 영상은 숨기고 소리만) ----
-  let mySongs = load(SONG_KEY, []);
-  let queue = [], qi = 0, player = null, apiReady = false, wantStart = false, isPlaying = false;
-  function shuffled() {
-    const a = [...mySongs, ...DEFAULT_SONGS];
-    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-    return a;
-  }
-  queue = shuffled();
+  // ---- 오늘의 찬양: 하루 딱 세 곡 (영상은 숨기고 소리만) ----
+  const TODAY_SONGS_KEY = "qt-today-songs-v1";
+  const norm = s => (s || "").toLowerCase().replace(/[\s\(\)\[\]·.,'"!?~\-]/g, "");
+  const byId = id => SONGS.find(s => s.id === id);
 
+  function dailyThree() {   // 날짜마다 정해지는 추천 세 곡
+    const r = rng(dayNum(now) * 31 + 17), a = [...SONGS];
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a.slice(0, 3);
+  }
+  function related(base, count) {   // 주제가 많이 겹치는 곡 중에서 고름
+    const tags = base.tags || [];
+    const scored = SONGS.filter(s => s.id !== base.id).map(s => ({ s, n: s.tags.filter(t => tags.includes(t)).length + Math.random() * 0.9 }));
+    scored.sort((x, y) => y.n - x.n);
+    return scored.slice(0, count).map(x => x.s);
+  }
+  function findSong(q) {
+    const n = norm(q); if (!n) return null;
+    const names = s => [s.t, ...(s.k || [])].map(norm);
+    return SONGS.find(s => names(s).some(x => x === n))
+      || SONGS.find(s => names(s).some(x => x.includes(n) || (n.length >= 3 && n.includes(x))))
+      || SONGS.find(s => norm(s.t + s.a).includes(n));
+  }
+
+  let today = load(TODAY_SONGS_KEY, null);
+  if (!today || today.date !== todayKey) today = { date: todayKey, picked: null, list: dailyThree() };
+  let queue = today.list, qi = 0, player = null, apiReady = false, wantStart = false, isPlaying = false, finished = false;
+
+  $("song-names").innerHTML = "";
+  SONGS.forEach(s => { const o = document.createElement("option"); o.value = s.t; o.label = s.a; $("song-names").append(o); });
+
+  function headline() {
+    if (finished) return "오늘의 세 곡을 다 들었어요. 곡을 누르면 다시 들을 수 있어요.";
+    if (player) return (isPlaying ? "지금 재생 중: " : "일시정지됨: ") + queue[qi].t;
+    return today.picked ? `'${today.picked}'와 관련된 세 곡이에요.` : "오늘 추천하는 세 곡이에요. 곡을 누르면 그 곡부터 들려드려요.";
+  }
   function renderList() {
     const ol = $("songs"); ol.innerHTML = "";
     queue.forEach((s, i) => {
-      const [name, artist] = s.title.split(" · ");
       const li = document.createElement("li"), b = document.createElement("button");
-      const cur = player && i === qi;
+      const cur = player && !finished && i === qi;
       b.type = "button"; b.className = "song" + (cur ? " cur" : "");
       b.innerHTML = `<span class="no"></span><span class="t"><span class="n"></span><small></small></span>`;
       b.querySelector(".no").textContent = cur ? (isPlaying ? "♪" : "❚❚") : i + 1;
-      b.querySelector(".n").textContent = name;
-      b.querySelector("small").textContent = artist || "";
+      b.querySelector(".n").textContent = s.t;
+      b.querySelector("small").textContent = s.a || "";
       if (cur) b.setAttribute("aria-current", "true");
       b.addEventListener("click", () => playAt(i));
       li.append(b); ol.append(li);
     });
+    $("now").textContent = headline();
   }
   function updateUI() {
     const s = queue[qi];
-    $("bar-title").textContent = "♪ " + s.title;
+    $("bar-title").textContent = "♪ " + s.t + (s.a ? " · " + s.a : "");
     $("bar-toggle").textContent = isPlaying ? "❚❚" : "▶";
     $("bar-toggle").setAttribute("aria-label", isPlaying ? "일시정지" : "재생");
     $("start").textContent = isPlaying ? "❚❚ 일시정지" : "▶ 재생";
-    $("now").textContent = isPlaying ? "지금 재생 중: " + s.title.split(" · ")[0] : "일시정지됨";
     renderList();
   }
   function showBar() { $("bar").hidden = false; document.body.classList.add("playing"); }
 
   function playAt(i) {
-    qi = i;
+    qi = i; finished = false;
     if (!player) { startPlayer(); return; }
     player.loadVideoById(queue[qi].id);
+    isPlaying = true;   // 불러오는 동안에도 재생 중으로 표시 (멈추면 PAUSED 이벤트로 바로잡힘)
     updateUI();
   }
-  function next() { qi++; if (qi >= queue.length) { queue = shuffled(); qi = 0; } playAt(qi); }
+  function next() {
+    if (qi + 1 >= queue.length) {   // 세 곡이 끝나면 멈춤
+      finished = true; isPlaying = false; qi = 0;
+      try { player.stopVideo(); } catch {}
+      updateUI(); return;
+    }
+    playAt(qi + 1);
+  }
   function toggle() {
     if (!player) return startPlayer();
+    if (finished) return playAt(0);
     isPlaying ? player.pauseVideo() : player.playVideo();
   }
   $("bar-next").addEventListener("click", () => player && next());
@@ -401,12 +421,12 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
           if (e.data === YT.PlayerState.ENDED) return next();
           if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.PAUSED) {
             isPlaying = e.data === YT.PlayerState.PLAYING;
-            const t = e.target.getVideoData?.().title, s = queue[qi];
-            if (isPlaying && t && s.title.startsWith("내가 추가한")) { s.title = t; save(SONG_KEY, mySongs); }
+            const s = queue[qi], t = e.target.getVideoData?.().title;
+            if (isPlaying && s.custom && t && s.t !== t) { s.t = t; s.a = e.target.getVideoData().author || ""; save(TODAY_SONGS_KEY, today); }
             updateUI();
           }
         },
-        onError: () => next()   // 퍼가기가 막힌 영상은 건너뜀
+        onError: () => next()   // 재생이 막힌 영상은 건너뜀
       }
     });
   }
@@ -422,29 +442,35 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
     }
   }
   $("start").addEventListener("click", toggle);
-  $("shuffle").addEventListener("click", () => {
-    const cur = player ? queue[qi] : null;
-    queue = shuffled();
-    if (cur) { queue = [cur, ...queue.filter(s => s.id !== cur.id)]; qi = 0; } else qi = 0;
-    renderList();
-  });
-  renderList();
 
   function parseId(u) {
     const m = u.match(/(?:youtu\.be\/|v=|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})/);
-    return m ? m[1] : (/^[A-Za-z0-9_-]{11}$/.test(u) ? u : null);
+    return m ? m[1] : null;
   }
-  $("add-btn").addEventListener("click", () => {
-    const id = parseId($("add-url").value.trim());
-    if (!id) { $("add-msg").textContent = "YouTube 영상 링크를 넣어 주세요. 예: https://youtu.be/..."; return; }
-    if ([...mySongs, ...DEFAULT_SONGS].some(s => s.id === id)) { $("add-msg").textContent = "이미 목록에 있는 곡이에요."; return; }
-    mySongs.push({ id, title: `내가 추가한 찬양 ${mySongs.length + 1}` });
-    save(SONG_KEY, mySongs);
-    queue.splice(qi + 1, 0, mySongs[mySongs.length - 1]);
-    renderList();
-    $("add-url").value = "";
-    $("add-msg").textContent = `추가했어요. 다음 곡으로 나와요. (내 찬양 ${mySongs.length}곡)`;
+  $("req-form").addEventListener("submit", e => {
+    e.preventDefault();
+    const q = $("req").value.trim(); if (!q) return;
+    let first, label;
+    const vid = parseId(q);
+    if (vid) {
+      first = byId(vid) || { t: "내가 고른 찬양", a: "", id: vid, tags: [], custom: true };
+      label = first.custom ? "내가 고른 찬양" : first.t;
+    } else {
+      first = findSong(q);
+      if (!first) { $("add-msg").textContent = `'${q}'은(는) 목록에 없어요. 입력칸을 누르면 고를 수 있는 곡이 나와요. YouTube 링크를 붙여 넣어도 돼요.`; return; }
+      label = first.t;
+    }
+    const rest = first.custom ? dailyThree().slice(0, 2) : related(first, 2);
+    today = { date: todayKey, picked: label, list: [first, ...rest] };
+    save(TODAY_SONGS_KEY, today);
+    queue = today.list; $("req").value = ""; $("req").blur();
+    $("add-msg").textContent = "오늘의 세 곡을 바꿨어요. 다른 곡을 고르면 다시 바뀌어요.";
+    qi = 0; renderList();
+    playAt(0);
   });
+
+  if (today.picked) $("add-msg").textContent = "다른 곡을 고르면 오늘의 세 곡이 다시 바뀌어요.";
+  renderList();
 })();
 </script>
 </body>
