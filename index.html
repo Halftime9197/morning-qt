@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>아침 묵상</title>
+<meta name="theme-color" content="#eef1f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121722" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="아침 묵상">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* 새벽 하늘: 옅은 청회색 바탕, 말씀은 명조, 출석은 금빛 도장 */
+:root {
+  --bg: #eef1f6;
+  --surface: #ffffff;
+  --ink: #1d2433;
+  --muted: #5d6779;
+  --line: #d9dfe9;
+  --accent: #34508f;
+  --accent-soft: #e2e8f5;
+  --gold: #b7791f;
+  --gold-soft: #f6ead6;
+  --serif: "Gowun Batang", "AppleMyungjo", "Batang", serif;
+  --sans: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121722; --surface: #1b2130; --ink: #e8ecf4; --muted: #9aa4b8; --line: #2c3446;
+    --accent: #8fa8e0; --accent-soft: #243150; --gold: #e2ad5a; --gold-soft: #3a2e1b;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: max(20px, calc(env(safe-area-inset-top, 0px) + 12px)) calc(48px + env(safe-area-inset-bottom, 0px));
+  -webkit-text-size-adjust: 100%;
+  word-break: keep-all; overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+}
+body.playing { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+button { touch-action: manipulation; }
+.wrap { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.date { font-size: 13px; color: var(--muted); letter-spacing: .04em; }
+h1 { font-family: var(--serif); font-size: 26px; margin: 2px 0 0; font-weight: 700; }
+.streak { display: flex; align-items: center; gap: 8px; background: var(--gold-soft); color: var(--gold);
+  padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 14px; white-space: nowrap; }
+.streak b { font-size: 18px; font-variant-numeric: tabular-nums; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+.label { font-size: 12px; font-weight: 700; letter-spacing: .08em; color: var(--accent); }
+
+.word .ref { font-family: var(--serif); font-size: 18px; font-weight: 700; margin: 6px 0 14px; }
+.word ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.word li { display: grid; grid-template-columns: 2.2em 1fr; font-family: var(--serif); font-size: 19px; line-height: 1.85; }
+.word li span { color: var(--accent); font-size: 13px; font-family: var(--sans); padding-top: .45em; font-variant-numeric: tabular-nums; }
+.word .ver { margin-top: 14px; font-size: 12px; color: var(--muted); }
+
+.question { margin-top: 18px; padding: 14px 16px; background: var(--accent-soft); border-radius: 10px; font-size: 15px; }
+.question strong { display: block; font-size: 12px; color: var(--accent); letter-spacing: .06em; margin-bottom: 4px; }
+
+textarea { width: 100%; min-height: 110px; resize: vertical; margin-top: 10px; padding: 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; line-height: 1.7; }
+textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.btn { appearance: none; border: 0; border-radius: 10px; padding: 12px 18px; font: inherit; font-weight: 700; cursor: pointer; }
+.btn-main { background: var(--accent); color: var(--surface); width: 100%; margin-top: 12px; font-size: 17px; min-height: 52px; }
+.btn-main[disabled] { background: var(--gold-soft); color: var(--gold); cursor: default; }
+.btn-ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); padding: 8px 14px; font-size: 14px; min-height: 44px; min-width: 44px; }
+.hint { font-size: 13px; color: var(--muted); margin-top: 8px; text-align: center; }
+
+/* 찬양 */
+.player-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.now { font-size: 14px; margin: 8px 0 12px; min-height: 1.6em; overflow-wrap: anywhere; }
+.video { position: relative; width: 100%; max-width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--bg); }
+.video > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.start { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 0; cursor: pointer;
+  background: var(--accent-soft); color: var(--accent); font: inherit; font-weight: 700; font-size: 16px; }
+.controls { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.add { display: flex; gap: 8px; margin-top: 12px; }
+.add input { flex: 1; min-width: 0; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }
+.add input::placeholder { font-size: 14px; }
+
+/* 하단 고정 찬양 바: 말씀을 읽는 중에도 곡을 넘기거나 멈출 수 있게 */
+.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center; gap: 8px;
+  background: var(--surface); border-top: 1px solid var(--line);
+  padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.bar-title { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 0; background: none; color: var(--ink); text-align: left; font-family: inherit; padding: 0; min-height: 44px; cursor: pointer; }
+.bar .btn-ghost { font-size: 16px; padding: 0; width: 48px; }
+.msg { font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 1.2em; }
+
+/* 출석 달력 */
+.cal-head { display: flex; justify-content: space-between; align-items: center; }
+.cal-head h2 { font-size: 16px; margin: 0; }
+.cal-nav { display: flex; gap: 6px; }
+.stats { display: flex; gap: 18px; font-size: 13px; color: var(--muted); margin: 6px 0 12px; flex-wrap: wrap; }
+.stats b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.grid .dow { font-size: 11px; color: var(--muted); padding-bottom: 4px; }
+.day { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 13px;
+  font-variant-numeric: tabular-nums; color: var(--muted); border: 0; background: transparent; font-family: inherit; }
+.day.on { background: var(--gold); color: var(--surface); font-weight: 700; cursor: pointer; }
+.day.today { box-shadow: inset 0 0 0 2px var(--accent); color: var(--ink); }
+.day.on.today { box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 4px var(--surface); }
+.past { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--bg); font-size: 14px; }
+.past .p-ref { font-family: var(--serif); font-weight: 700; }
+.past p { margin: 6px 0 0; white-space: pre-wrap; }
+
+@media (max-width: 480px) {
+  .card { padding: 18px 16px; border-radius: 12px; }
+  .wrap { gap: 14px; }
+  h1 { font-size: 24px; }
+  .word li { font-size: 18px; grid-template-columns: 1.8em 1fr; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stamp { animation: stamp .5s ease-out; }
+  @keyframes stamp { 0% { transform: scale(1.4); opacity: .2 } 100% { transform: scale(1); opacity: 1 } }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <div>
+      <div class="date" id="today-label"></div>
+      <h1>오늘의 말씀</h1>
+    </div>
+    <div class="streak" id="streak" title="연속 출석">연속 <b id="streak-n">0</b>일</div>
+  </header>
+
+  <section class="card word" aria-labelledby="ref">
+    <div class="label">TODAY'S WORD</div>
+    <div class="ref" id="ref"></div>
+    <ol id="verses"></ol>
+    <div class="ver">개역한글</div>
+    <div class="question"><strong>묵상 질문</strong><span id="q"></span></div>
+  </section>
+
+  <section class="card" aria-labelledby="note-label">
+    <label class="label" id="note-label" for="note">나의 묵상</label>
+    <textarea id="note" placeholder="말씀을 읽고 떠오른 생각, 오늘의 기도를 적어 보세요."></textarea>
+    <button class="btn btn-main" id="check">말씀 읽었어요 · 출석하기</button>
+    <div class="hint" id="check-hint">묵상을 적지 않아도 출석할 수 있어요.</div>
+  </section>
+
+  <section class="card" aria-labelledby="ccm-label">
+    <div class="player-head">
+      <div class="label" id="ccm-label">묵상 찬양</div>
+      <button class="btn btn-ghost" id="shuffle" type="button">다른 곡</button>
+    </div>
+    <div class="now" id="now">재생 버튼을 누르면 찬양이 흘러나와요.</div>
+    <div class="video">
+      <div id="yt"></div>
+      <button class="start" id="start" type="button"><span style="font-size:28px">▶</span>찬양 틀기</button>
+    </div>
+    <div class="add">
+      <input id="add-url" type="url" placeholder="좋아하는 찬양 YouTube 링크 붙여넣기">
+      <button class="btn btn-ghost" id="add-btn" type="button">추가</button>
+    </div>
+    <div class="msg" id="add-msg"></div>
+  </section>
+
+  <section class="card" aria-labelledby="cal-title">
+    <div class="cal-head">
+      <h2 id="cal-title"></h2>
+      <div class="cal-nav">
+        <button class="btn btn-ghost" id="prev" type="button" aria-label="이전 달">‹</button>
+        <button class="btn btn-ghost" id="next" type="button" aria-label="다음 달">›</button>
+      </div>
+    </div>
+    <div class="stats">
+      <span>이번 달 <b id="month-n">0</b>일</span>
+      <span>누적 <b id="total-n">0</b>일</span>
+      <span>최장 연속 <b id="best-n">0</b>일</span>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="past" id="past" hidden></div>
+  </section>
+</main>
+
+<div class="bar" id="bar" hidden>
+  <button class="bar-title" id="bar-title" type="button" aria-label="찬양 플레이어로 이동"></button>
+  <button class="btn btn-ghost" id="bar-toggle" type="button" aria-label="일시정지">❚❚</button>
+  <button class="btn btn-ghost" id="bar-next" type="button" aria-label="다음 곡">▶▶</button>
+</div>
+
+<script src="verses.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const KEY = "qt-attendance-v1", SONG_KEY = "qt-my-songs-v1";
+
+  // 기본 찬양 (마커스워십 공식 채널 라이브 클립)
+  const DEFAULT_SONGS = [
+    { id: "kvjsC-DcewY", title: "기뻐할 수 있음은 · 마커스워십" },
+    { id: "pYoI1Cmm37w", title: "그 이름 · 마커스워십" },
+    { id: "UzKxTxph7F8", title: "목마른 내 영혼 · 마커스워십" },
+    { id: "3McMkm7M8DE", title: "거친 길 위를 걸어갈 때도 · 마커스워십" },
+    { id: "9tJdGaSTu60", title: "이 세상의 부요함보다 · 마커스워십" },
+    { id: "qu5JMd7wy3M", title: "그는 졸지 않고 (시편 121편) · 마커스워십" },
+    { id: "BHLAPhMeDoE", title: "임재 · 마커스워십" },
+    { id: "E5AA7vCSuJo", title: "깨끗케 해 · 마커스워십" },
+    { id: "xNOfROeXpjw", title: "오셔서 다스리소서 · 마커스워십" },
+    { id: "9N7-OPSS8hc", title: "부흥 있으리라 · 마커스워십" }
+  ];
+
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+  // ---- 날짜 ----
+  const pad = n => String(n).padStart(2, "0");
+  const keyOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const dayNum = d => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+  const now = new Date();
+  const todayKey = keyOf(now);
+  const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+  $("today-label").textContent = `${now.getFullYear()}년 ${now.getMonth() + 1}월 ${now.getDate()}일 ${DOW[now.getDay()]}요일`;
+
+  // ---- 오늘의 말씀: 날짜마다 정해지고, 목록을 한 바퀴 다 돌기 전엔 겹치지 않음 ----
+  function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
+  function verseFor(d) {
+    const N = VERSES.length, n = dayNum(d), cycle = Math.floor(n / N);
+    const order = [...Array(N).keys()], r = rng(cycle + 7919);
+    for (let i = N - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    return VERSES[order[n % N]];
+  }
+  const word = verseFor(now);
+  $("ref").textContent = word.ref;
+  $("verses").innerHTML = "";
+  word.v.forEach(([n, t]) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span>${n}</span>`;
+    li.append(document.createTextNode(t));
+    $("verses").append(li);
+  });
+  $("q").textContent = word.q;
+
+  // ---- 출석 ----
+  let att = load(KEY, {});
+  const draftKey = "qt-draft-" + todayKey;
+  $("note").value = att[todayKey]?.note ?? load(draftKey, "");
+  $("note").addEventListener("input", () => {
+    if (att[todayKey]) { att[todayKey].note = $("note").value; save(KEY, att); }
+    else save(draftKey, $("note").value);
+  });
+
+  function streakInfo() {
+    const days = Object.keys(att).map(k => { const [y, m, d] = k.split("-").map(Number); return dayNum(new Date(y, m - 1, d)); }).sort((a, b) => a - b);
+    const set = new Set(days);
+    let best = 0, run = 0, prev = null;
+    days.forEach(d => { run = prev !== null && d === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = d; });
+    let cur = 0, t = dayNum(now);
+    if (!set.has(t)) t -= 1;           // 오늘 아직 안 했으면 어제까지의 연속으로 표시
+    while (set.has(t)) { cur++; t--; }
+    return { cur, best, total: days.length };
+  }
+
+  function renderCheck() {
+    const done = !!att[todayKey];
+    $("check").disabled = done;
+    $("check").textContent = done ? `오늘 출석 완료 · ${att[todayKey].time}` : "말씀 읽었어요 · 출석하기";
+    $("check-hint").textContent = done ? "묵상 노트는 계속 고칠 수 있어요." : "묵상을 적지 않아도 출석할 수 있어요.";
+    const s = streakInfo();
+    $("streak-n").textContent = s.cur;
+    $("total-n").textContent = s.total;
+    $("best-n").textContent = s.best;
+  }
+
+  $("check").addEventListener("click", () => {
+    if (att[todayKey]) return;
+    att[todayKey] = { ref: word.ref, note: $("note").value, time: `${pad(new Date().getHours())}:${pad(new Date().getMinutes())}` };
+    save(KEY, att);
+    try { localStorage.removeItem(draftKey); } catch {}
+    viewY = now.getFullYear(); viewM = now.getMonth();
+    renderCheck(); renderCal(true);
+  });
+
+  // ---- 달력 ----
+  let viewY = now.getFullYear(), viewM = now.getMonth();
+  function renderCal(stampToday) {
+    $("cal-title").textContent = `${viewY}년 ${viewM + 1}월`;
+    const g = $("grid"); g.innerHTML = "";
+    DOW.forEach(d => { const e = document.createElement("div"); e.className = "dow"; e.textContent = d; g.append(e); });
+    const first = new Date(viewY, viewM, 1).getDay(), last = new Date(viewY, viewM + 1, 0).getDate();
+    for (let i = 0; i < first; i++) g.append(document.createElement("div"));
+    let monthN = 0;
+    for (let d = 1; d <= last; d++) {
+      const k = `${viewY}-${pad(viewM + 1)}-${pad(d)}`;
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "day"; b.textContent = d;
+      if (att[k]) { b.classList.add("on"); monthN++; b.addEventListener("click", () => showPast(k)); b.setAttribute("aria-label", `${d}일 출석`); }
+      else b.tabIndex = -1;
+      if (k === todayKey) { b.classList.add("today"); if (stampToday) b.classList.add("stamp"); }
+      g.append(b);
+    }
+    $("month-n").textContent = monthN;
+    $("past").hidden = true;
+  }
+  function showPast(k) {
+    const r = att[k], [y, m, d] = k.split("-").map(Number), p = $("past");
+    p.innerHTML = "";
+    const h = document.createElement("div");
+    h.innerHTML = `${m}월 ${d}일 · ${r.time ?? ""} · <span class="p-ref"></span>`;
+    h.querySelector(".p-ref").textContent = r.ref ?? "";
+    const body = document.createElement("p");
+    body.textContent = r.note?.trim() || "적은 묵상이 없어요.";
+    p.append(h, body); p.hidden = false;
+  }
+  $("prev").addEventListener("click", () => { viewM--; if (viewM < 0) { viewM = 11; viewY--; } renderCal(); });
+  $("next").addEventListener("click", () => { viewM++; if (viewM > 11) { viewM = 0; viewY++; } renderCal(); });
+
+  renderCheck(); renderCal();
+
+  // 홈 화면 앱을 켜 둔 채 날짜가 바뀌면 새 말씀으로 다시 불러옴 (찬양 재생 중엔 유지)
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && keyOf(new Date()) !== todayKey && !player) location.reload();
+  });
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+
+  // ---- 찬양 (YouTube) ----
+  let mySongs = load(SONG_KEY, []);
+  let queue = [], qi = 0, player = null, apiReady = false, wantStart = false;
+  function shuffled() {
+    const a = [...mySongs, ...DEFAULT_SONGS];
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  queue = shuffled();
+
+  function setTitle(t) { $("now").textContent = "♪ " + t; $("bar-title").textContent = "♪ " + t; }
+  function showBar() { $("bar").hidden = false; document.body.classList.add("playing"); }
+  function playCurrent() {
+    const s = queue[qi % queue.length];
+    setTitle(s.title);
+    player.loadVideoById(s.id);
+  }
+  $("bar-next").addEventListener("click", () => player && next());
+  $("bar-toggle").addEventListener("click", () => {
+    if (!player) return;
+    player.getPlayerState() === YT.PlayerState.PLAYING ? player.pauseVideo() : player.playVideo();
+  });
+  $("bar-title").addEventListener("click", () => document.querySelector(".video").scrollIntoView({ behavior: "smooth", block: "center" }));
+  function next() { qi++; if (qi >= queue.length) { queue = shuffled(); qi = 0; } playCurrent(); }
+
+  function createPlayer() {
+    $("start").hidden = true;
+    player = new YT.Player("yt", {
+      videoId: queue[0].id,
+      playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1 },
+      events: {
+        onReady: e => { setTitle(queue[qi].title); showBar(); e.target.playVideo(); },
+        onStateChange: e => {
+          if (e.data === YT.PlayerState.ENDED) next();
+          const playing = e.data === YT.PlayerState.PLAYING;
+          $("bar-toggle").textContent = playing ? "❚❚" : "▶";
+          $("bar-toggle").setAttribute("aria-label", playing ? "일시정지" : "재생");
+          if (playing) {
+            const t = e.target.getVideoData?.().title, s = queue[qi % queue.length];
+            if (t && s.title.startsWith("내가 추가한")) { s.title = t; save(SONG_KEY, mySongs); setTitle(t); }
+          }
+        },
+        onError: () => next()   // 퍼가기가 막힌 영상은 건너뜀
+      }
+    });
+  }
+  window.onYouTubeIframeAPIReady = () => { apiReady = true; if (wantStart) createPlayer(); };
+  $("start").addEventListener("click", () => {
+    wantStart = true;
+    if (apiReady) return createPlayer();
+    if (!document.getElementById("yt-api")) {
+      const s = document.createElement("script"); s.id = "yt-api"; s.src = "https://www.youtube.com/iframe_api";
+      s.onerror = () => { $("now").textContent = "YouTube에 연결하지 못했어요. 인터넷 연결을 확인해 주세요."; };
+      document.head.append(s);
+    }
+  });
+  $("shuffle").addEventListener("click", () => { if (player) next(); else { queue = shuffled(); qi = 0; $("now").textContent = "다음에 들을 곡: " + queue[0].title; } });
+
+  function parseId(u) {
+    const m = u.match(/(?:youtu\.be\/|v=|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})/);
+    return m ? m[1] : (/^[A-Za-z0-9_-]{11}$/.test(u) ? u : null);
+  }
+  $("add-btn").addEventListener("click", () => {
+    const id = parseId($("add-url").value.trim());
+    if (!id) { $("add-msg").textContent = "YouTube 영상 링크를 넣어 주세요. 예: https://youtu.be/..."; return; }
+    if ([...mySongs, ...DEFAULT_SONGS].some(s => s.id === id)) { $("add-msg").textContent = "이미 목록에 있는 곡이에요."; return; }
+    mySongs.push({ id, title: `내가 추가한 찬양 ${mySongs.length + 1}` });
+    save(SONG_KEY, mySongs);
+    queue.splice(qi + 1, 0, mySongs[mySongs.length - 1]);
+    $("add-url").value = "";
+    $("add-msg").textContent = `추가했어요. 다음 곡으로 나와요. (내 찬양 ${mySongs.length}곡)`;
+  });
+})();
+</script>
+</body>
+</html>
