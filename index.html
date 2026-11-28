@@ -335,9 +335,9 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return a.slice(0, 3);
   }
-  function related(base, count) {   // 주제가 많이 겹치는 곡 중에서 고름
+  function related(base, count) {   // 같은 사역자, 주제가 많이 겹치는 곡 중에서 고름
     const tags = base.tags || [];
-    const scored = SONGS.filter(s => s.id !== base.id).map(s => ({ s, n: s.tags.filter(t => tags.includes(t)).length + Math.random() * 0.9 }));
+    const scored = SONGS.filter(s => s.id !== base.id).map(s => ({ s, n: s.tags.filter(t => tags.includes(t)).length + (s.a === base.a ? 1.5 : 0) + Math.random() * 0.9 }));
     scored.sort((x, y) => y.n - x.n);
     return scored.slice(0, count).map(x => x.s);
   }
