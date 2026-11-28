@@ -101,6 +101,14 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
 .add { display: flex; gap: 8px; margin-top: 12px; }
 .add input { flex: 1; min-width: 0; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }
 .add input::placeholder { font-size: 14px; }
+.mine { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.mine summary { cursor: pointer; font-size: 14px; color: var(--accent); font-weight: 700; min-height: 36px; display: flex; align-items: center; }
+.mine ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.mine li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+.mine li:first-child { border-top: 0; }
+.mine-play { flex: 1; min-width: 0; min-height: 48px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; padding: 6px 4px; }
+.mine-play small { display: block; color: var(--muted); font-size: 12px; }
+.mine-del { font-size: 13px; color: var(--muted); }
 
 /* 하단 고정 찬양 바: 말씀을 읽는 중에도 곡을 넘기거나 멈출 수 있게 */
 .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center; gap: 8px;
@@ -172,11 +180,15 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
     <div class="now" id="now"></div>
     <ol class="songs" id="songs"></ol>
     <form class="add" id="req-form" autocomplete="off">
-      <input id="req" type="search" list="song-names" enterkeyhint="go" placeholder="듣고 싶은 찬양 이름" aria-label="듣고 싶은 찬양 이름">
+      <input id="req" type="search" list="song-names" enterkeyhint="go" placeholder="찬양 이름 또는 YouTube 링크" aria-label="듣고 싶은 찬양 이름">
       <button class="btn btn-play" type="submit">틀기</button>
     </form>
     <datalist id="song-names"></datalist>
-    <div class="msg" id="add-msg">고른 찬양과 비슷한 주제의 찬양 두 곡이 함께 나와요. YouTube 링크를 붙여 넣어도 돼요.</div>
+    <div class="msg" id="add-msg">고른 찬양과 비슷한 찬양 두 곡이 함께 나와요. YouTube 링크를 붙여 넣으면 내 찬양에 저장돼요.</div>
+    <details class="mine" id="mine" hidden>
+      <summary>내 찬양 <b id="mine-n">0</b>곡</summary>
+      <ul id="mine-list"></ul>
+    </details>
     <div class="yt-hold" aria-hidden="true"><div id="yt"></div></div>
   </section>
 
@@ -328,33 +340,59 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
   // ---- 오늘의 찬양: 하루 딱 세 곡 (영상은 숨기고 소리만) ----
   const TODAY_SONGS_KEY = "qt-today-songs-v1";
   const norm = s => (s || "").toLowerCase().replace(/[\s\(\)\[\]·.,'"!?~\-]/g, "");
-  const byId = id => SONGS.find(s => s.id === id);
+  const MY_KEY = "qt-my-songs-v2", MY_TAG = "내 찬양";
+  let mySongs = load(MY_KEY, []);
+  const ALL = () => [...SONGS, ...mySongs];
+  const byId = id => ALL().find(s => s.id === id);
 
   function dailyThree() {   // 날짜마다 정해지는 추천 세 곡
-    const r = rng(dayNum(now) * 31 + 17), a = [...SONGS];
+    const r = rng(dayNum(now) * 31 + 17), a = ALL();
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return a.slice(0, 3);
   }
   function related(base, count) {   // 같은 사역자, 주제가 많이 겹치는 곡 중에서 고름
     const tags = base.tags || [];
-    const scored = SONGS.filter(s => s.id !== base.id).map(s => ({ s, n: s.tags.filter(t => tags.includes(t)).length + (s.a === base.a ? 1.5 : 0) + Math.random() * 0.9 }));
+    const scored = ALL().filter(s => s.id !== base.id).map(s => ({ s, n: s.tags.filter(t => tags.includes(t)).length + (s.a === base.a ? 1.5 : 0) + Math.random() * 0.9 }));
     scored.sort((x, y) => y.n - x.n);
     return scored.slice(0, count).map(x => x.s);
   }
   function findSong(q) {
     const n = norm(q); if (!n) return null;
     const names = s => [s.t, ...(s.k || [])].map(norm);
-    return SONGS.find(s => names(s).some(x => x === n))
-      || SONGS.find(s => names(s).some(x => x.includes(n) || (n.length >= 3 && n.includes(x))))
-      || SONGS.find(s => norm(s.t + s.a).includes(n));
+    const all = ALL();
+    return all.find(s => names(s).some(x => x === n))
+      || all.find(s => names(s).some(x => x.includes(n) || (n.length >= 3 && n.includes(x))))
+      || all.find(s => norm(s.t + s.a).includes(n));
   }
 
   let today = load(TODAY_SONGS_KEY, null);
   if (!today || today.date !== todayKey) today = { date: todayKey, picked: null, list: dailyThree() };
   let queue = today.list, qi = 0, player = null, apiReady = false, wantStart = false, isPlaying = false, finished = false;
 
-  $("song-names").innerHTML = "";
-  SONGS.forEach(s => { const o = document.createElement("option"); o.value = s.t; o.label = s.a; $("song-names").append(o); });
+  function renderNames() {
+    $("song-names").innerHTML = "";
+    ALL().forEach(s => { if (s.pending) return; const o = document.createElement("option"); o.value = s.t; o.label = s.a; $("song-names").append(o); });
+  }
+  function renderMine() {
+    $("mine-n").textContent = mySongs.length;
+    $("mine").hidden = mySongs.length === 0;
+    const ul = $("mine-list"); ul.innerHTML = "";
+    mySongs.forEach(s => {
+      const li = document.createElement("li");
+      const play = document.createElement("button"); play.type = "button"; play.className = "mine-play";
+      play.innerHTML = "<span></span><small></small>";
+      play.querySelector("span").textContent = s.t; play.querySelector("small").textContent = s.a || "";
+      play.addEventListener("click", () => pick(s, s.t));
+      const del = document.createElement("button"); del.type = "button"; del.className = "btn btn-ghost mine-del"; del.textContent = "빼기";
+      del.setAttribute("aria-label", s.t + " 목록에서 빼기");
+      del.addEventListener("click", () => {
+        if (del.dataset.armed !== "1") { del.dataset.armed = "1"; del.textContent = "정말 뺄까요?"; return; }
+        mySongs = mySongs.filter(x => x.id !== s.id); save(MY_KEY, mySongs); renderMine(); renderNames();
+      });
+      li.append(play, del); ul.append(li);
+    });
+  }
+  renderNames(); renderMine();
 
   function headline() {
     if (finished) return "오늘의 세 곡을 다 들었어요. 곡을 누르면 다시 들을 수 있어요.";
@@ -422,7 +460,12 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
           if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.PAUSED) {
             isPlaying = e.data === YT.PlayerState.PLAYING;
             const s = queue[qi], t = e.target.getVideoData?.().title;
-            if (isPlaying && s.custom && t && s.t !== t) { s.t = t; s.a = e.target.getVideoData().author || ""; save(TODAY_SONGS_KEY, today); }
+            if (isPlaying && s.pending && t) {   // 링크로 추가한 곡의 제목을 처음 재생할 때 채움
+              const a = e.target.getVideoData().author || "";
+              [s, mySongs.find(x => x.id === s.id)].forEach(x => { if (x) { x.t = t; x.a = a; delete x.pending; } });
+              if (today.picked === "내가 추가한 찬양" && qi === 0) today.picked = t;
+              save(TODAY_SONGS_KEY, today); save(MY_KEY, mySongs); renderMine(); renderNames();
+            }
             updateUI();
           }
         },
@@ -447,26 +490,32 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
     const m = u.match(/(?:youtu\.be\/|v=|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})/);
     return m ? m[1] : null;
   }
+  function pick(first, label, msg) {
+    const rest = related(first, 2);
+    today = { date: todayKey, picked: label, list: [first, ...rest].map(x => ({ ...x })) };
+    save(TODAY_SONGS_KEY, today);
+    queue = today.list;
+    $("add-msg").textContent = msg || "오늘의 세 곡을 바꿨어요. 다른 곡을 고르면 다시 바뀌어요.";
+    qi = 0; renderList();
+    playAt(0);
+  }
   $("req-form").addEventListener("submit", e => {
     e.preventDefault();
     const q = $("req").value.trim(); if (!q) return;
-    let first, label;
+    $("req").value = ""; $("req").blur();
     const vid = parseId(q);
     if (vid) {
-      first = byId(vid) || { t: "내가 고른 찬양", a: "", id: vid, tags: [], custom: true };
-      label = first.custom ? "내가 고른 찬양" : first.t;
-    } else {
-      first = findSong(q);
-      if (!first) { $("add-msg").textContent = `'${q}'은(는) 목록에 없어요. 입력칸을 누르면 고를 수 있는 곡이 나와요. YouTube 링크를 붙여 넣어도 돼요.`; return; }
-      label = first.t;
+      let s = byId(vid), msg;
+      if (!s) {   // 처음 보는 링크는 내 찬양으로 저장해서 다음에도 고를 수 있게
+        s = { t: "내가 추가한 찬양", a: "", id: vid, tags: [MY_TAG], mine: true, pending: true };
+        mySongs.push(s); save(MY_KEY, mySongs); renderMine();
+        msg = "내 찬양에 저장했어요. 다음부터는 이름으로도 고를 수 있어요.";
+      }
+      return pick(s, s.pending ? "내가 추가한 찬양" : s.t, msg);
     }
-    const rest = first.custom ? dailyThree().slice(0, 2) : related(first, 2);
-    today = { date: todayKey, picked: label, list: [first, ...rest] };
-    save(TODAY_SONGS_KEY, today);
-    queue = today.list; $("req").value = ""; $("req").blur();
-    $("add-msg").textContent = "오늘의 세 곡을 바꿨어요. 다른 곡을 고르면 다시 바뀌어요.";
-    qi = 0; renderList();
-    playAt(0);
+    const first = findSong(q);
+    if (!first) { $("add-msg").textContent = `'${q}'은(는) 목록에 없어요. YouTube 링크를 붙여 넣으면 내 찬양에 저장하고 틀어 드려요.`; return; }
+    pick(first, first.t);
   });
 
   if (today.picked) $("add-msg").textContent = "다른 곡을 고르면 오늘의 세 곡이 다시 바뀌어요.";
