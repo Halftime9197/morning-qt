@@ -85,12 +85,19 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
 
 /* 찬양 */
 .player-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-.now { font-size: 14px; margin: 8px 0 12px; min-height: 1.6em; overflow-wrap: anywhere; }
-.video { position: relative; width: 100%; max-width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--bg); }
-.video > * { position: absolute; inset: 0; width: 100%; height: 100%; }
-.start { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 0; cursor: pointer;
-  background: var(--accent-soft); color: var(--accent); font: inherit; font-weight: 700; font-size: 16px; }
-.controls { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.now { font-size: 13px; color: var(--muted); margin: 4px 0 10px; min-height: 1.4em; }
+/* 영상은 화면에 보이지 않게 두고 소리만 재생 */
+.yt-hold { position: fixed; right: 0; bottom: 0; width: 200px; height: 200px; opacity: .01; pointer-events: none; z-index: 1; overflow: hidden; }
+.songs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.song { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 4px; border: 0; border-top: 1px solid var(--line);
+  background: none; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.songs li:first-child .song { border-top: 0; }
+.song .no { width: 1.6em; flex: none; text-align: center; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.song .t { flex: 1; min-width: 0; }
+.song .t small { display: block; color: var(--muted); font-size: 12px; }
+.song.cur { color: var(--accent); font-weight: 700; }
+.song.cur .no { color: var(--accent); }
+.btn-play { background: var(--accent); color: var(--surface); min-height: 44px; padding: 8px 16px; font-size: 14px; }
 .add { display: flex; gap: 8px; margin-top: 12px; }
 .add input { flex: 1; min-width: 0; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }
 .add input::placeholder { font-size: 14px; }
@@ -160,13 +167,14 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
   <section class="card" aria-labelledby="ccm-label">
     <div class="player-head">
       <div class="label" id="ccm-label">묵상 찬양</div>
-      <button class="btn btn-ghost" id="shuffle" type="button">다른 곡</button>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-ghost" id="shuffle" type="button">순서 섞기</button>
+        <button class="btn btn-play" id="start" type="button">▶ 전체 재생</button>
+      </div>
     </div>
-    <div class="now" id="now">재생 버튼을 누르면 찬양이 흘러나와요.</div>
-    <div class="video">
-      <div id="yt"></div>
-      <button class="start" id="start" type="button"><span style="font-size:28px">▶</span>찬양 틀기</button>
-    </div>
+    <div class="now" id="now">곡을 누르면 그 곡부터 이어서 흘러나와요.</div>
+    <ol class="songs" id="songs"></ol>
+    <div class="yt-hold" aria-hidden="true"><div id="yt"></div></div>
     <div class="add">
       <input id="add-url" type="url" placeholder="좋아하는 찬양 YouTube 링크 붙여넣기">
       <button class="btn btn-ghost" id="add-btn" type="button">추가</button>
@@ -331,9 +339,9 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
   });
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 
-  // ---- 찬양 (YouTube) ----
+  // ---- 찬양 (YouTube, 영상은 숨기고 소리만) ----
   let mySongs = load(SONG_KEY, []);
-  let queue = [], qi = 0, player = null, apiReady = false, wantStart = false;
+  let queue = [], qi = 0, player = null, apiReady = false, wantStart = false, isPlaying = false;
   function shuffled() {
     const a = [...mySongs, ...DEFAULT_SONGS];
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -341,36 +349,61 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
   }
   queue = shuffled();
 
-  function setTitle(t) { $("now").textContent = "♪ " + t; $("bar-title").textContent = "♪ " + t; }
+  function renderList() {
+    const ol = $("songs"); ol.innerHTML = "";
+    queue.forEach((s, i) => {
+      const [name, artist] = s.title.split(" · ");
+      const li = document.createElement("li"), b = document.createElement("button");
+      const cur = player && i === qi;
+      b.type = "button"; b.className = "song" + (cur ? " cur" : "");
+      b.innerHTML = `<span class="no"></span><span class="t"><span class="n"></span><small></small></span>`;
+      b.querySelector(".no").textContent = cur ? (isPlaying ? "♪" : "❚❚") : i + 1;
+      b.querySelector(".n").textContent = name;
+      b.querySelector("small").textContent = artist || "";
+      if (cur) b.setAttribute("aria-current", "true");
+      b.addEventListener("click", () => playAt(i));
+      li.append(b); ol.append(li);
+    });
+  }
+  function updateUI() {
+    const s = queue[qi];
+    $("bar-title").textContent = "♪ " + s.title;
+    $("bar-toggle").textContent = isPlaying ? "❚❚" : "▶";
+    $("bar-toggle").setAttribute("aria-label", isPlaying ? "일시정지" : "재생");
+    $("start").textContent = isPlaying ? "❚❚ 일시정지" : "▶ 재생";
+    $("now").textContent = isPlaying ? "지금 재생 중: " + s.title.split(" · ")[0] : "일시정지됨";
+    renderList();
+  }
   function showBar() { $("bar").hidden = false; document.body.classList.add("playing"); }
-  function playCurrent() {
-    const s = queue[qi % queue.length];
-    setTitle(s.title);
-    player.loadVideoById(s.id);
+
+  function playAt(i) {
+    qi = i;
+    if (!player) { startPlayer(); return; }
+    player.loadVideoById(queue[qi].id);
+    updateUI();
+  }
+  function next() { qi++; if (qi >= queue.length) { queue = shuffled(); qi = 0; } playAt(qi); }
+  function toggle() {
+    if (!player) return startPlayer();
+    isPlaying ? player.pauseVideo() : player.playVideo();
   }
   $("bar-next").addEventListener("click", () => player && next());
-  $("bar-toggle").addEventListener("click", () => {
-    if (!player) return;
-    player.getPlayerState() === YT.PlayerState.PLAYING ? player.pauseVideo() : player.playVideo();
-  });
-  $("bar-title").addEventListener("click", () => document.querySelector(".video").scrollIntoView({ behavior: "smooth", block: "center" }));
-  function next() { qi++; if (qi >= queue.length) { queue = shuffled(); qi = 0; } playCurrent(); }
+  $("bar-toggle").addEventListener("click", toggle);
+  $("bar-title").addEventListener("click", () => $("songs").scrollIntoView({ behavior: "smooth", block: "center" }));
 
   function createPlayer() {
-    $("start").hidden = true;
     player = new YT.Player("yt", {
-      videoId: queue[0].id,
-      playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1 },
+      width: 200, height: 200, videoId: queue[qi].id,
+      playerVars: { autoplay: 1, playsinline: 1, rel: 0, controls: 0 },
       events: {
-        onReady: e => { setTitle(queue[qi].title); showBar(); e.target.playVideo(); },
+        onReady: e => { showBar(); e.target.playVideo(); updateUI(); },
         onStateChange: e => {
-          if (e.data === YT.PlayerState.ENDED) next();
-          const playing = e.data === YT.PlayerState.PLAYING;
-          $("bar-toggle").textContent = playing ? "❚❚" : "▶";
-          $("bar-toggle").setAttribute("aria-label", playing ? "일시정지" : "재생");
-          if (playing) {
-            const t = e.target.getVideoData?.().title, s = queue[qi % queue.length];
-            if (t && s.title.startsWith("내가 추가한")) { s.title = t; save(SONG_KEY, mySongs); setTitle(t); }
+          if (e.data === YT.PlayerState.ENDED) return next();
+          if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.PAUSED) {
+            isPlaying = e.data === YT.PlayerState.PLAYING;
+            const t = e.target.getVideoData?.().title, s = queue[qi];
+            if (isPlaying && t && s.title.startsWith("내가 추가한")) { s.title = t; save(SONG_KEY, mySongs); }
+            updateUI();
           }
         },
         onError: () => next()   // 퍼가기가 막힌 영상은 건너뜀
@@ -378,16 +411,24 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
     });
   }
   window.onYouTubeIframeAPIReady = () => { apiReady = true; if (wantStart) createPlayer(); };
-  $("start").addEventListener("click", () => {
+  function startPlayer() {
     wantStart = true;
+    $("now").textContent = "불러오는 중…";
     if (apiReady) return createPlayer();
     if (!document.getElementById("yt-api")) {
       const s = document.createElement("script"); s.id = "yt-api"; s.src = "https://www.youtube.com/iframe_api";
       s.onerror = () => { $("now").textContent = "YouTube에 연결하지 못했어요. 인터넷 연결을 확인해 주세요."; };
       document.head.append(s);
     }
+  }
+  $("start").addEventListener("click", toggle);
+  $("shuffle").addEventListener("click", () => {
+    const cur = player ? queue[qi] : null;
+    queue = shuffled();
+    if (cur) { queue = [cur, ...queue.filter(s => s.id !== cur.id)]; qi = 0; } else qi = 0;
+    renderList();
   });
-  $("shuffle").addEventListener("click", () => { if (player) next(); else { queue = shuffled(); qi = 0; $("now").textContent = "다음에 들을 곡: " + queue[0].title; } });
+  renderList();
 
   function parseId(u) {
     const m = u.match(/(?:youtu\.be\/|v=|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})/);
@@ -400,6 +441,7 @@ textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px
     mySongs.push({ id, title: `내가 추가한 찬양 ${mySongs.length + 1}` });
     save(SONG_KEY, mySongs);
     queue.splice(qi + 1, 0, mySongs[mySongs.length - 1]);
+    renderList();
     $("add-url").value = "";
     $("add-msg").textContent = `추가했어요. 다음 곡으로 나와요. (내 찬양 ${mySongs.length}곡)`;
   });
